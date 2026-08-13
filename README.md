@@ -90,8 +90,13 @@ local `.env` file.
 | --- | --- | --- | --- |
 | `OPENAI_API_KEY` | For `ask` only | none | Authenticates the OpenAI client. |
 | `OPENAI_MODEL` | No | `gpt-5.6` | Selects the Responses API model. |
+| `OPENAI_BASEURL` | No | OpenAI SDK default | Selects a custom OpenAI-compatible endpoint. |
 
-`assemble` is fully offline and does not require either variable.
+`assemble` is fully offline and does not require any of these variables. The
+base URL variable intentionally uses the exact spelling `OPENAI_BASEURL`. When
+it is omitted or blank, the client does not pass a `base_url` override and
+`openai-python` keeps its default endpoint. Custom endpoints commonly include a
+trailing `/v1`; follow the selected provider's documented URL shape.
 
 ## Architecture
 

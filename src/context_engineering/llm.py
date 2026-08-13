@@ -15,7 +15,14 @@ class OpenAIContextClient:
 
     def __init__(self, settings: Settings, *, client: Any | None = None) -> None:
         self.settings = settings
-        self._client = client or OpenAI(api_key=settings.require_api_key())
+        if client is not None:
+            self._client = client
+            return
+
+        client_options = {"api_key": settings.require_api_key()}
+        if settings.openai_base_url is not None:
+            client_options["base_url"] = settings.openai_base_url
+        self._client = OpenAI(**client_options)
 
     def answer(self, bundle: ContextBundle) -> str:
         """Return the response text for an assembled bundle."""
