@@ -1,0 +1,39 @@
+{
+  "items": [
+    {
+      "id": "project-layout",
+      "kind": "document",
+      "content": "The Python package follows a src layout and is managed with uv.",
+      "provenance": {
+        "source": "README.md",
+        "uri": "README.md"
+      },
+      "priority": 80,
+      "relevance": 0.95,
+      "required": true,
+      "estimated_tokens": 16
+    },
+    {
+      "id": "runtime-model",
+      "kind": "observation",
+      "content": "The configured model is read from OPENAI_MODEL.",
+      "provenance": {
+        "source": "environment"
+      },
+      "priority": 60,
+      "relevance": 0.8,
+      "estimated_tokens": 12
+    },
+    {
+      "id": "irrelevant-note",
+      "kind": "memory",
+      "content": "A low-priority note that can be excluded when the budget is tight.",
+      "provenance": {
+        "source": "example-memory"
+      },
+      "priority": 10,
+      "relevance": 0.2,
+      "estimated_tokens": 16
+    }
+  ]
+}
