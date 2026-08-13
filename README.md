@@ -1,35 +1,92 @@
 # Context Engineering
 
-Context Engineering is the practice of deciding what an agent sees, remembers,
-retrieves, and forgets at each decision point.
+Context Engineering asks a practical question: **what should an agent know at
+this decision point?** It covers selection, provenance, ordering, budgeting,
+and deliberate forgetting—not prompt wording or workflow control.
 
-This repository is a small, inspectable Python prototype for one part of that
-practice: assembling provenance-aware context under a token budget. It turns a
-set of candidate `ContextItem` objects into an auditable `ContextBundle`, then
-optionally sends that bundle to the OpenAI Responses API.
+This repository is a research and learning lab built around an executable
+reference prototype. The code makes context decisions inspectable so ideas can
+be run, tested, criticized, and replaced rather than left as diagrams.
 
-> **Status:** experimental foundation. The assembly algorithm is deterministic
-> and tested; it is not yet a production retrieval or memory system.
+> **Status:** experimental foundation. Deterministic assembly and its API
+> boundary are tested. This is not yet a production retrieval or memory system,
+> and no benchmark result is claimed.
 
-## Scope
+## Who this is for
 
-The current prototype provides:
+This repository serves two audiences that benefit from sharing the same small,
+observable system:
 
-- typed context items with kind, relevance, priority, required status, and provenance;
+- **Agent newcomers** who want to see how raw information becomes model input
+  without starting from a large framework.
+- **Frontier agent developers** who need a controlled surface for testing
+  context policies, measurements, and failure modes.
+
+It may also help evaluators and framework authors who need precise vocabulary
+for context decisions. It is not a drop-in retrieval platform or a survey of
+every memory architecture.
+
+## Choose a path
+
+### Learn
+
+Begin with the [concept glossary](docs/concepts/README.md), then inspect
+[`examples/context-items.json`](examples/context-items.json). Run `assemble`
+and compare selected items, exclusions, and remaining budget.
+
+Next, read `models.py`, `assembler.py`, and their tests in that order. This path
+shows how provenance, ranking, required context, deduplication, and budget
+failure become explicit domain behavior.
+
+### Build
+
+Use the typed models and deterministic assembler as reference components. Start
+offline, preserve the exclusion audit, and replace the token estimate or policy
+only when your application can test the new guarantee.
+
+The OpenAI adapter demonstrates one boundary, not a mandatory architecture.
+Keep retrieval, storage, orchestration, and permissions outside the assembly
+core unless an experiment needs a narrow adapter.
+
+### Research
+
+Choose one [open research question](#open-research-questions), state a
+falsifiable hypothesis, and add versioned fixtures under `experiments/evals/`.
+Compare quality and cost against the deterministic baseline.
+
+Record inputs, provenance, policy, model, token accounting, latency, and known
+limitations. A result belongs here when another person can reproduce it or
+explain why they cannot.
+
+## What the prototype does
+
+The current executable prototype provides:
+
+- typed context items with kind, relevance, priority, required status, and
+  provenance;
 - deterministic normalization, deduplication, ranking, and budget selection;
 - explicit failure when required context cannot fit;
-- an audit trail explaining duplicate and budget exclusions;
-- a JSON CLI for inspecting assembly without an API call;
+- an audit trail for duplicate and token-budget exclusions;
+- an offline JSON CLI for inspecting assembly;
 - an optional OpenAI Responses API adapter configured from `.env`;
-- offline tests for selection, validation, CLI output, and the API boundary.
+- offline tests for selection, validation, CLI output, settings, and the API
+  boundary.
 
-The token estimator is intentionally simple and deterministic. Callers can set
-`estimated_tokens` using the tokenizer for their target model when accurate
-accounting is required.
+Selection is stable. Required items sort first, followed by descending priority
+and relevance, with item ID as the final tie-breaker. Normalized duplicate
+content keeps the highest-ranked candidate.
 
-## Non-goals
+The built-in token estimate uses four UTF-8 bytes per token. Callers may provide
+`estimated_tokens` from a target tokenizer. The budget excludes prompt wrappers,
+the query, and model output, so it must not be described as exact accounting.
 
-This repository does not currently provide:
+## Scope and non-goals
+
+This repository owns the transformation from candidate information to an
+auditable context bundle. Its core concerns are selection, provenance, ordering,
+budget use, exclusion, and the evidence needed to evaluate those decisions.
+
+It does not currently provide:
 
 - a vector database, search engine, or document ingestion platform;
 - a general-purpose memory product;
@@ -39,20 +96,20 @@ This repository does not currently provide:
 - self-modifying agent topology;
 - automatic interpretation of ambiguous human goals.
 
-Those concerns belong to adjacent engineering layers or future adapters. Keeping
-them outside the core makes context decisions observable and testable.
+Keeping these concerns outside the core makes context behavior easier to isolate,
+measure, and challenge.
 
 ## Boundary with the other engineering layers
 
 | Layer | Primary question | Boundary of this repository |
 | --- | --- | --- |
-| Prompt Engineering | How should an instruction be expressed? | Consumes the assembled context; does not optimize prompt wording. |
-| **Context Engineering** | What should the model know now? | Owns selection, provenance, ordering, budgets, and exclusion records. |
+| Prompt Engineering | How should an instruction be expressed? | Consumes the bundle; does not optimize wording. |
+| **Context Engineering** | What should the model know now? | Owns selection, provenance, ordering, budgets, and exclusions. |
 | Harness Engineering | What may the agent do, and in what runtime? | Supplies tools, permissions, isolation, recovery, and observability. |
-| Loop Engineering | How does one agent act, verify, and stop? | Requests a bundle at a decision point; owns iteration and exit conditions. |
-| Graph Engineering | How do multiple loops coordinate? | Passes scoped context between nodes; owns routing and shared workflow state. |
+| Loop Engineering | How does one agent act, verify, and stop? | Requests a bundle; owns iteration and exit conditions. |
+| Graph Engineering | How do multiple loops coordinate? | Passes scoped context; owns routing and shared workflow state. |
 | Emergence Engineering | How may roles and topology adapt? | May change context demand; owns bounded structural adaptation. |
-| Intent Engineering | What outcome, constraints, and evidence matter? | Provides policy inputs; owns goal clarification and acceptance criteria. |
+| Intent Engineering | What outcome, constraints, and evidence matter? | Provides policy inputs; owns goals and acceptance criteria. |
 
 ## Quickstart
 
@@ -65,10 +122,11 @@ uv run context-engineering assemble examples/context-items.json \
   --budget 32
 ```
 
-The command prints a JSON `ContextBundle`, including selected items, their token
-cost, remaining budget, and all exclusions. It does not make a network request.
+The command prints a JSON `ContextBundle` with selected items, token use,
+remaining budget, and exclusions. It makes no network request and needs no API
+key.
 
-To ask a model with that bundle:
+To ask a model with the same bundle:
 
 ```bash
 cp .env.example .env
@@ -78,13 +136,13 @@ uv run context-engineering ask examples/context-items.json \
   --budget 32
 ```
 
-The `ask` command uses `client.responses.create(...)` from `openai-python`. Never
-commit `.env`; it is ignored by Git.
+The `ask` command uses `client.responses.create(...)` from `openai-python`.
+Never commit `.env`; it is ignored by Git.
 
 ## Configuration
 
-Configuration is loaded by `pydantic-settings` from environment variables and a
-local `.env` file.
+`pydantic-settings` loads configuration from environment variables and a local
+`.env` file.
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
@@ -92,11 +150,12 @@ local `.env` file.
 | `OPENAI_MODEL` | No | `gpt-5.6` | Selects the Responses API model. |
 | `OPENAI_BASEURL` | No | OpenAI SDK default | Selects a custom OpenAI-compatible endpoint. |
 
-`assemble` is fully offline and does not require any of these variables. The
-base URL variable intentionally uses the exact spelling `OPENAI_BASEURL`. When
-it is omitted or blank, the client does not pass a `base_url` override and
-`openai-python` keeps its default endpoint. Custom endpoints commonly include a
-trailing `/v1`; follow the selected provider's documented URL shape.
+`assemble` is fully offline. `OPENAI_BASEURL` intentionally uses that exact
+spelling. When it is omitted or blank, the client leaves `base_url` unset and
+`openai-python` keeps its default endpoint.
+
+Custom endpoints commonly include a trailing `/v1`. Follow the selected
+provider's documented URL shape.
 
 ## Architecture
 
@@ -115,20 +174,46 @@ ContextBundle ── selected items + exclusions + accounting
       └──────────────► OpenAI Responses API (optional)
 ```
 
-Selection is stable: required items sort first, followed by descending priority
-and relevance, with item ID as a deterministic tie-breaker. Normalized duplicate
-content keeps the highest-ranked candidate. Required items must fit collectively;
-ordinary items are selected greedily when they fit the remaining budget.
+`ContextItem` is the candidate unit, `Provenance` records its origin, and
+`ContextBundle` is the selected result plus its audit trail. `ContextAssembler`
+is the replaceable policy boundary between them.
 
-The current budget counts item content, not prompt wrappers, the query, or model
-output. That explicit limitation is tracked in the roadmap.
+This separation lets a learner trace one complete decision while a researcher
+can change ranking, accounting, or policy without hiding the comparison inside
+a larger agent runtime.
+
+## Open research questions
+
+1. **Sufficiency and stopping:** How can an assembler detect that a bundle has
+   enough evidence for a task, or that no bundle can support a reliable answer,
+   before spending the full budget?
+
+2. **Causal value and interaction:** How can we estimate an item's marginal
+   value when two useful items reinforce, contradict, or distract from each
+   other inside the model's context window?
+
+3. **Freshness and forgetting:** When should recent context displace stable
+   context, and how can a system prove that forgetting stale information improves
+   decisions rather than erasing necessary history?
+
+4. **Trust and conflict:** How should provenance, source independence, and
+   conflicting claims affect selection without collapsing trust into one opaque
+   score?
+
+5. **Budget allocation:** How should a fixed context budget be divided among
+   instructions, observations, retrieved evidence, and memory as the task and
+   model change?
+
+These questions require task-level evidence. A smaller bundle is not better by
+itself, and a plausible model answer is not proof that the selected context was
+sufficient.
 
 ## Repository tree
 
 ```text
 .
 ├── docs/
-│   ├── concepts/README.md       # Domain vocabulary and future concept notes
+│   ├── concepts/README.md       # Domain vocabulary and concept notes
 │   └── roadmap/README.md        # Evidence-oriented release roadmap
 ├── examples/
 │   ├── README.md
@@ -151,8 +236,8 @@ output. That explicit limitation is tracked in the roadmap.
 └── uv.lock
 ```
 
-The documentation and experiment directories are deliberate roadmap surfaces,
-not claims that those capabilities already exist.
+The documentation and experiment directories are roadmap surfaces, not claims
+that the planned capabilities already exist.
 
 ## Development
 
@@ -161,11 +246,16 @@ uv sync --dev
 uv run ruff format .
 uv run ruff check .
 uv run pytest
+uv build
 ```
 
-Keep assembly policies deterministic and cover behavioral changes with tests.
-API tests must use fakes; the test suite must not require credentials or network
+Keep assembly policies deterministic and cover behavior changes with tests. API
+tests must use fakes; the default suite must not require credentials or network
 access.
+
+Research artifacts should state a hypothesis, fixture version, configuration,
+metric, result, and limitation. Do not promote exploratory results to project
+claims until the evaluation is reproducible.
 
 ## Roadmap
 
@@ -175,11 +265,11 @@ The immediate sequence is:
 2. add freshness, trust, conflict, and diversity policies;
 3. measure answer quality and context cost on versioned evaluation fixtures;
 4. define narrow source-adapter and policy-hook protocols;
-5. investigate compression and cross-turn forgetting only after baselines exist.
+5. investigate compression and cross-turn forgetting after baselines exist.
 
-See [`docs/roadmap/README.md`](docs/roadmap/README.md) for milestones and explicit
-non-claims, and [`docs/concepts/README.md`](docs/concepts/README.md) for the domain
-vocabulary.
+See the [roadmap](docs/roadmap/README.md) for milestones and explicit non-claims.
+The [concept glossary](docs/concepts/README.md) defines the project's domain
+language.
 
 ## License
 

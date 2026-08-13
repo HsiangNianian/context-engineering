@@ -1,6 +1,8 @@
 # Roadmap
 
-The roadmap is organized around evidence, not feature count.
+The roadmap is organized around evidence, not feature count. Each milestone
+should leave behind a runnable example, a falsifiable claim, and a reproducible
+evaluation surface for learners and researchers.
 
 ## 0.1 — Inspectable assembly
 
